@@ -6,7 +6,14 @@ function calcularCargas() {
   const u2 = parseFloat(document.getElementById('unidad-q2').value);
   const u3 = parseFloat(document.getElementById('unidad-q3').value);
   const distancia = parseFloat(document.getElementById("r").value);
+  const alfa = parseFloat(document.getElementById("angulo-q1").value); // dirección de q3 hacia q1
+  const beta = parseFloat(document.getElementById("angulo-q2").value); // dirección de q3 hacia q2
   const k = 8.9875e9;
+
+  if ([q1, q2, q3, alfa, beta, distancia].some(isNaN) || distancia <= 0) {
+    alert("Completa todos los datos. La distancia debe ser mayor que cero.");
+    return;
+  }
 
   const q1_si = q1 * u1;
   const q2_si = q2 * u2;
@@ -22,8 +29,9 @@ function calcularCargas() {
   const signo13 = tipo13 === "repulsión" ? 1 : -1;
   const signo23 = tipo23 === "repulsión" ? 1 : -1;
 
-  const angulo13 = 60 * Math.PI / 180;
-  const angulo23 = 120 * Math.PI / 180;
+  // La repulsión empuja a q3 en sentido contrario a la otra carga
+  const angulo13 = (alfa + 180) * Math.PI / 180;
+  const angulo23 = (beta + 180) * Math.PI / 180;
 
   const f13x = signo13 * f13 * Math.cos(angulo13);
   const f13y = signo13 * f13 * Math.sin(angulo13);
@@ -73,11 +81,15 @@ function calcularCargas() {
 
   const cx = canvas.width / 2;
   const cy = canvas.height / 2;
-  const escala = Math.min(canvas.width, canvas.height) / (distancia * 5);
+  const escala = Math.min(canvas.width, canvas.height) / (distancia * 2.8);
 
   const posQ3 = { x: cx, y: cy };
-  const posQ2 = { x: cx - distancia * escala / 2, y: cy + distancia * escala * Math.sin(Math.PI / 6) };
-  const posQ1 = { x: cx + distancia * escala / 2, y: cy + distancia * escala * Math.sin(Math.PI / 6) };
+  const posicion = grados => ({
+    x: cx + distancia * escala * Math.cos(grados * Math.PI / 180),
+    y: cy - distancia * escala * Math.sin(grados * Math.PI / 180)
+  });
+  const posQ1 = posicion(alfa);
+  const posQ2 = posicion(beta);
 
   function drawCharge(pos, label, charge) {
     ctx.beginPath();
@@ -92,10 +104,14 @@ function calcularCargas() {
     ctx.fillText(charge > 0 ? '+' : '-', pos.x, pos.y + 5);
   }
 
+  // La fuerza más grande se dibuja con 90 px y las demás en proporción
+  const escalaFuerza = 90 / (Math.max(f13, f23, FR) || 1);
+
   function drawArrow(from, fx, fy, color) {
-    const longitud = canvas.width / 100000;
-    const dx = fx * longitud;
-    const dy = fy * longitud;
+    const dx = fx * escalaFuerza;
+    const dy = fy * escalaFuerza;
+    if (Math.hypot(dx, dy) < 1) return;
+    const ang = Math.atan2(-dy, dx);
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(from.x + dx, from.y - dy);
@@ -105,21 +121,23 @@ function calcularCargas() {
 
     ctx.beginPath();
     ctx.moveTo(from.x + dx, from.y - dy);
-    ctx.lineTo(from.x + dx - 6, from.y - dy - 6);
-    ctx.lineTo(from.x + dx + 6, from.y - dy - 6);
+    ctx.lineTo(from.x + dx - 10 * Math.cos(ang - 0.4), from.y - dy - 10 * Math.sin(ang - 0.4));
+    ctx.lineTo(from.x + dx - 10 * Math.cos(ang + 0.4), from.y - dy - 10 * Math.sin(ang + 0.4));
     ctx.closePath();
     ctx.fillStyle = color;
     ctx.fill();
   }
 
-  function drawAngleArc(center, startAngle, endAngle, label) {
+  // Arco desde el eje X positivo hasta el ángulo indicado
+  function drawAngleArc(center, grados, radio, label) {
+    const fin = -grados * Math.PI / 180;
     ctx.beginPath();
-    ctx.arc(center.x, center.y, 25, startAngle * Math.PI / 180, endAngle * Math.PI / 180);
+    ctx.lineWidth = 1;
+    ctx.arc(center.x, center.y, radio, 0, fin, grados > 0);
     ctx.strokeStyle = "black";
     ctx.stroke();
-    const midAngle = (startAngle + endAngle) / 2 * Math.PI / 180;
-    const x = center.x + 35 * Math.cos(midAngle);
-    const y = center.y + 35 * Math.sin(midAngle);
+    const x = center.x + (radio + 22) * Math.cos(fin / 2);
+    const y = center.y + (radio + 22) * Math.sin(fin / 2);
     ctx.fillStyle = "black";
     ctx.font = "12px Arial";
     ctx.fillText(label, x, y);
@@ -140,7 +158,6 @@ function calcularCargas() {
 
   drawArrow(posQ3, f13x, f13y, "orange");
   drawArrow(posQ3, f23x, f23y, "red");
-  drawArrow(posQ3, FRx, FRy, "black");
   drawArrow(posQ3, FRx, FRy, "green");
 
   ctx.beginPath();
@@ -157,9 +174,9 @@ function calcularCargas() {
   ctx.fillText("X", canvas.width - 10, cy - 10);
   ctx.fillText("Y", cx + 10, 20);
 
-  drawAngleArc(posQ2, 0, 120, `β=120°`);
-  drawAngleArc(posQ2, 90, 150, `α=60°`);
+  drawAngleArc(posQ3, beta, 30, `β=${beta}°`);
+  drawAngleArc(posQ3, alfa, 60, `α=${alfa}°`);
 
   ctx.fillStyle = "brown";
-  ctx.fillText(`${distancia} m`, (posQ2.x + posQ3.x) / 2, posQ2.y + 15);
+  ctx.fillText(`${distancia} m`, (posQ2.x + posQ3.x) / 2 + 25, (posQ2.y + posQ3.y) / 2 + 15);
 }
